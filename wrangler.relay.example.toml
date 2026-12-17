@@ -1,0 +1,13 @@
+# Example wrangler config for deploying worker-relay.js on its own.
+# Rename to wrangler.toml, set your own Worker name, and route
+# https://your-domain.example/api/tiktok/* to this Worker (or deploy the
+# approval screen behind the same origin so /api/tiktok/ resolves here).
+
+name = "veripsa-publisher-relay"
+main = "worker-relay.js"
+compatibility_date = "2026-12-01"
+
+# Example route (replace with your domain):
+# routes = [
+#   { pattern = "your-domain.example/api/tiktok/*", zone_name = "your-domain.example" },
+# ]

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Veripsa Publisher — TikTok接続</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:2rem;line-height:1.7;color:#141c38}
+</style>
+</head>
+<body>
+<h1 id="heading">TikTok接続が完了しました</h1>
+<p id="message">Veripsa Publisherへの認可結果を受け取りました。この画面は閉じて構いません。</p>
+<p id="relay" hidden>承認画面へ戻っています。自動で戻らない場合は
+<a id="relay-link" href="publisher-app.html">こちら</a>を押してください。</p>
+<p><a href="veripsa-publisher.html">Veripsa Publisherについて</a> ／
+<a href="privacy.html">プライバシーポリシー</a> ／
+<a href="terms.html">利用規約</a></p>
+<script>
+  // 認可結果を承認画面へ中継する。
+  // 転送先は固定2択のみ。クエリで転送先を変えられない（オープンリダイレクト防止）。
+  // stateが web- で始まればブラウザ承認画面、それ以外はローカルアプリ（案B）。
+  // code/state/error 以外のパラメータは転送しない。画面には表示しない。
+  const LOCAL_CALLBACK = 'http://127.0.0.1:8765/callback';
+  const WEB_CALLBACK = 'publisher-app.html';
+  const q = new URLSearchParams(location.search);
+  const relay = new URLSearchParams();
+  for (const key of ['code', 'state', 'error']) {
+    if (q.get(key)) relay.set(key, q.get(key));
+  }
+  if (relay.has('code') || relay.has('error')) {
+    if (q.get('error')) {
+      document.getElementById('heading').textContent = 'TikTok接続が完了しませんでした';
+      document.getElementById('message').textContent =
+        '認可が完了しませんでした。承認画面へ戻ります。';
+    }
+    const base = (q.get('state') || '').startsWith('web-') ? WEB_CALLBACK : LOCAL_CALLBACK;
+    const target = base + '?' + relay.toString();
+    document.getElementById('relay-link').href = target;
+    document.getElementById('relay').hidden = false;
+    // replace でこのページの履歴エントリ自体を置き換える
+    location.replace(target);
+  } else {
+    // 直接開かれた場合など、中継するものがないときは静的表示のみ
+    history.replaceState(null, '', location.pathname);
+  }
+</script>
+</body>
+</html>

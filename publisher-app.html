@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Veripsa Publisher — 承認画面</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0 auto;max-width:760px;padding:24px 20px 64px;line-height:1.7;color:#141c38}
+  .card{border:1px solid #d8dcea;border-radius:14px;padding:20px;margin:16px 0}
+  label{display:block;margin:12px 0 4px;font-weight:600}
+  input[type=text],input[type=password],textarea,select{width:100%;box-sizing:border-box;padding:12px;border:1px solid #b9c0d8;border-radius:10px;font-size:16px;background:#fff}
+  textarea{height:88px}
+  button{background:#141c38;color:#fff;border:0;border-radius:10px;padding:14px 20px;font-size:16px;cursor:pointer;margin:8px 8px 8px 0}
+  button:disabled{background:#b9c0d8;cursor:not-allowed}
+  button.sub{background:#fff;color:#141c38;border:1px solid #141c38}
+  video{width:100%;max-height:420px;background:#000;border-radius:10px;margin-top:12px}
+  .warn{color:#b00020}.ok{color:#087f23}small{color:#5a6285}
+  pre{background:#f4f6fb;border-radius:10px;padding:14px;white-space:pre-wrap;word-break:break-word;min-height:44px}
+  .check{font-weight:400}
+  .check.disabled{color:#8a90a8}
+  .subbox{margin:4px 0 4px 28px}
+  #declaration{background:#f4f6fb;border-radius:10px;padding:12px 14px}
+</style>
+</head>
+<body>
+<h1><img src="favicon.svg" alt="Veripsa Publisher app icon" width="64" height="64" style="border-radius:14px;vertical-align:-18px;margin-right:12px">Veripsa Publisher — 承認画面</h1>
+<p>承認した動画だけをTikTokへ送ります。Client key / secret・認可コード・トークンは
+このブラウザのメモリ内でのみ保持し、保存しません（localStorage等も使いません）。
+接続（トークン交換・アカウント確認）はTikTok APIへ直接送ります。投稿系の呼び出しと
+動画アップロードは、ブラウザの制約のため本サイトの中継（/api/tiktok/）を経由しますが、
+中継は保存も記録もせず、そのままTikTokへ渡すだけです。最終的な送信先はTikTokのみです。</p>
+<p><a href="veripsa-publisher.html">Veripsa Publisherについて</a> ／
+<a href="privacy.html">プライバシーポリシー</a> ／ <a href="terms.html">利用規約</a></p>
+
+<div class="card">
+  <h2>1. TikTokと接続</h2>
+  <label for="clientKey">Client key</label>
+  <input type="text" id="clientKey" autocomplete="off" spellcheck="false">
+  <label for="clientSecret">Client secret（保存しません。送信先はTikTok APIのみ）</label>
+  <input type="password" id="clientSecret" autocomplete="off">
+  <p><button id="connect">Connect TikTok（認可画面を開く）</button>
+  <a id="connectLink" href="#" target="_blank" rel="noopener" hidden>開かない場合はこちら</a></p>
+  <label for="code">認可コード（自動で入らない場合は貼り付け。URLごと貼っても可）</label>
+  <input type="password" id="code" autocomplete="off">
+  <p><button id="exchange" disabled>コードを交換して接続</button>
+  <button id="disconnect" class="sub">切断（メモリ消去）</button></p>
+  <p id="account">未接続</p>
+</div>
+
+<div class="card">
+  <h2>2. 動画を確認して承認</h2>
+  <p>投稿先アカウント: <strong id="postAccount">未接続</strong></p>
+  <label for="videoFile">動画ファイル</label>
+  <input type="file" id="videoFile" accept="video/mp4,video/quicktime,video/webm">
+  <div id="fileInfo"><small>未選択</small></div>
+  <span class="warn" id="durationWarn"></span>
+  <video id="preview" controls hidden></video>
+  <label for="caption">タイトル／キャプション（Direct Post用。inbox下書きには送られません。投稿前に自由に編集できます）</label>
+  <textarea id="caption" maxlength="2200"></textarea>
+  <p><button id="copyCaption" class="sub">キャプションをコピー</button>
+  <small id="captionCount">0 / 2200</small></p>
+
+  <label for="privacy">公開範囲（投稿のたびに自分で選択してください。初期値は設定されていません）</label>
+  <select id="privacy">
+    <option value="" selected>選択してください</option>
+  </select>
+  <small>選択肢は接続時にTikTokのcreator_infoが返したものだけを表示します。
+  未監査クライアントでは SELF_ONLY（自分のみ）のみが返ります。</small>
+
+  <label>許可する操作（初期状態はすべてOFF。許可するものだけ自分でONにしてください）</label>
+  <label class="check" id="lblComment"><input type="checkbox" id="allowComment"> コメントを許可</label>
+  <label class="check" id="lblDuet"><input type="checkbox" id="allowDuet"> デュエットを許可</label>
+  <label class="check" id="lblStitch"><input type="checkbox" id="allowStitch"> ステッチを許可</label>
+  <small>TikTokアプリ側の設定で無効になっている操作は、ここでも無効（グレー表示）になります。</small>
+
+  <label class="check"><input type="checkbox" id="commercialToggle">
+  商業コンテンツの開示（このコンテンツが自分・ブランド・商品・サービスを宣伝する場合はON）</label>
+  <div class="subbox" id="commercialBox" hidden>
+    <label class="check"><input type="checkbox" id="brandOrganic"> Your brand（自分や自分のビジネスの宣伝）</label>
+    <label class="check" id="lblBrandContent"><input type="checkbox" id="brandContent"> Branded content（他社・第三者の宣伝）</label>
+    <p id="brandLabelNote"></p>
+    <small>Branded contentは公開範囲を「自分のみ」にできません。</small>
+  </div>
+
+  <label class="check"><input type="checkbox" id="aigc" checked>
+  AI生成コンテンツであることを開示する（is_aigc）</label>
+  <span class="warn" id="aigcWarn"></span>
+
+  <p id="declaration">By posting, you agree to TikTok's
+  <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>.
+  <br><small>（投稿することで、TikTokのMusic Usage Confirmationに同意したことになります）</small></p>
+
+  <label class="check"><input type="checkbox" id="approve">
+  この動画とキャプションを確認し、送信を承認する</label>
+  <p>
+    <button id="inbox" disabled>inbox下書きへ送る（video.upload）</button>
+    <button id="direct" disabled>Direct Post（video.publish）</button>
+  </p>
+  <small>投稿完了後、動画がプロフィールに表示されるまで数分かかることがあります。</small>
+</div>
+
+<div class="card">
+  <h2>状態</h2>
+  <pre id="status">待機中</pre>
+</div>
+
+<script>
+'use strict';
+const REDIRECT_URI = 'https://veripsa.com/tiktok-callback.html';
+const API = 'https://open.tiktokapis.com';
+// Publish endpoints do not answer CORS preflights, so they (and the chunk
+// PUT) go through this site's relay, which stores and logs nothing.
+const RELAY = '/api/tiktok';
+const CHUNK = 10 * 1024 * 1024;
+const $ = id => document.getElementById(id);
+let accessToken = null;      // memory only
+let oauthState = null;       // memory only
+let busy = false;
+let creatorInfo = null;      // latest creator_info response (memory only)
+let videoDuration = null;    // seconds, from the selected file's metadata
+
+const PRIVACY_LABELS = {
+  PUBLIC_TO_EVERYONE: '全員に公開（PUBLIC_TO_EVERYONE）',
+  MUTUAL_FOLLOW_FRIENDS: '相互フォローの友達（MUTUAL_FOLLOW_FRIENDS）',
+  FOLLOWER_OF_CREATOR: 'フォロワー（FOLLOWER_OF_CREATOR）',
+  SELF_ONLY: '自分のみ（SELF_ONLY）'
+};
+
+function log(msg) {
+  const el = $('status');
+  el.textContent = (el.textContent === '待機中' ? '' : el.textContent + '\n') + msg;
+}
+
+// --- commercial disclosure + declaration (Content Sharing Guidelines 3 & 4) ---
+function updateDisclosure() {
+  const on = $('commercialToggle').checked;
+  $('commercialBox').hidden = !on;
+  const organic = on && $('brandOrganic').checked;
+  const branded = on && $('brandContent').checked;
+  // Branded content cannot be private: disable it while SELF_ONLY is chosen,
+  // and disable the SELF_ONLY option while branded content is chosen.
+  const privacy = $('privacy').value;
+  $('brandContent').disabled = branded ? false : (privacy === 'SELF_ONLY');
+  $('lblBrandContent').classList.toggle('disabled', $('brandContent').disabled);
+  $('lblBrandContent').title = $('brandContent').disabled
+    ? 'Branded content visibility cannot be set to private.' : '';
+  const selfOpt = [...$('privacy').options].find(o => o.value === 'SELF_ONLY');
+  if (selfOpt) {
+    selfOpt.disabled = branded;
+    selfOpt.title = branded ? 'Branded content visibility cannot be set to private.' : '';
+  }
+  let note = '';
+  if (branded) note = 'Your photo/video will be labeled as "Paid partnership"';
+  else if (organic) note = 'Your photo/video will be labeled as "Promotional content"';
+  $('brandLabelNote').textContent = note;
+  $('commercialToggle').parentElement.title = on && !organic && !branded
+    ? 'You need to indicate if your content promotes yourself, a third party, or both.' : '';
+  const decl = $('declaration');
+  if (organic || branded) {
+    decl.innerHTML = 'By posting, you agree to TikTok\'s Branded Content Policy and ' +
+      '<a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>.' +
+      '<br><small>（投稿することで、TikTokのBranded Content PolicyとMusic Usage Confirmationに同意したことになります）</small>';
+  } else {
+    decl.innerHTML = 'By posting, you agree to TikTok\'s ' +
+      '<a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>.' +
+      '<br><small>（投稿することで、TikTokのMusic Usage Confirmationに同意したことになります）</small>';
+  }
+}
+
+function durationOK() {
+  if (!creatorInfo || !creatorInfo.max_video_post_duration_sec || videoDuration == null) return true;
+  return videoDuration <= creatorInfo.max_video_post_duration_sec;
+}
+function commercialOK() {
+  if (!$('commercialToggle').checked) return true;
+  return $('brandOrganic').checked || $('brandContent').checked;
+}
+function gate() {
+  const hasCreds = $('clientKey').value.trim() && $('clientSecret').value && $('code').value.trim();
+  $('exchange').disabled = busy || !hasCreds;
+  const base = !busy && accessToken && $('videoFile').files.length && $('approve').checked;
+  $('inbox').disabled = !base;
+  $('direct').disabled = !(base && $('privacy').value && commercialOK() && durationOK());
+  $('aigcWarn').textContent = $('aigc').checked ? '' : ' 警告: AI開示がOFFです';
+  $('durationWarn').textContent = durationOK() ? '' :
+    ' 警告: 動画の長さ（' + videoDuration.toFixed(1) + '秒）が上限（' +
+    creatorInfo.max_video_post_duration_sec + '秒）を超えています';
+  $('captionCount').textContent = $('caption').value.length + ' / 2200';
+  updateDisclosure();
+}
+document.querySelectorAll('input,textarea,select').forEach(e => e.addEventListener('input', gate));
+document.querySelectorAll('input,select').forEach(e => e.addEventListener('change', gate));
+
+// --- code received via callback relay (this tab) or opener message ---
+function acceptCode(code, state) {
+  if (oauthState && state && state !== oauthState) { log('state不一致のため認可コードを破棄しました'); return; }
+  $('code').value = code;
+  log('認可コードを受け取りました。「コードを交換して接続」を押してください');
+  gate();
+}
+(function onLoad() {
+  const q = new URLSearchParams(location.search);
+  const code = q.get('code'), state = q.get('state'), error = q.get('error');
+  if (code || error) history.replaceState(null, '', location.pathname);
+  if (error) { log('認可が完了しませんでした'); return; }
+  if (!code) return;
+  if (window.opener && location.origin !== 'null') {
+    // Hand the code to the tab that holds key/secret in memory; never display it.
+    window.opener.postMessage({type: 'veripsa-tiktok-code', code, state}, location.origin);
+    document.body.innerHTML = '<h1>TikTok接続</h1><p>承認画面のタブに戻ってください。このタブは閉じて構いません。</p>';
+    setTimeout(() => window.close(), 800);
+  } else {
+    acceptCode(code, state);
+  }
+})();
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin) return;
+  if (e.data && e.data.type === 'veripsa-tiktok-code') acceptCode(e.data.code, e.data.state);
+});
+
+// --- step 1: authorize ---
+$('connect').onclick = () => {
+  const key = $('clientKey').value.trim();
+  if (!key) { log('Client keyを入力してください'); return; }
+  const rand = [...crypto.getRandomValues(new Uint8Array(18))]
+    .map(b => b.toString(16).padStart(2, '0')).join('');
+  oauthState = 'web-' + rand;
+  const params = new URLSearchParams({
+    client_key: key,
+    scope: 'user.info.basic,video.publish,video.upload',
+    response_type: 'code',
+    redirect_uri: REDIRECT_URI,
+    state: oauthState
+  });
+  const url = 'https://www.tiktok.com/v2/auth/authorize/?' + params;
+  const link = $('connectLink');
+  link.href = url; link.hidden = false;
+  const win = window.open(url, '_blank');
+  log(win ? '認可画面を別タブで開きました。許可するとこの画面にコードが戻ります'
+          : '別タブを開けませんでした。「開かない場合はこちら」から認可してください');
+};
+
+// --- API helpers ---
+async function api(method, path, {token, json, form, relay} = {}) {
+  const headers = {};
+  let body;
+  if (form) { headers['Content-Type'] = 'application/x-www-form-urlencoded'; body = new URLSearchParams(form); }
+  if (json) { headers['Content-Type'] = 'application/json; charset=UTF-8'; body = JSON.stringify(json); }
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  const url = relay ? RELAY + path.replace(/^\/v2/, '') : API + path;
+  const res = await fetch(url, {method, headers, body});
+  const data = await res.json().catch(() => ({}));
+  return {status: res.status, data};
+}
+function check(data, what) {
+  const err = (data && data.error) || {};
+  if (err.code && err.code !== 'ok') throw new Error(what + ' failed: ' + err.code + ' ' + (err.message || ''));
+  return (data && data.data) || {};
+}
+
+// --- creator_info: fetch latest and render the posting UX from it ---
+async function fetchCreatorInfo() {
+  const ci = await api('POST', '/v2/post/publish/creator_info/query/', {token: accessToken, json: {}, relay: true});
+  creatorInfo = check(ci.data, 'creator_info');
+  const name = creatorInfo.creator_nickname || creatorInfo.creator_username || '';
+  if (name) $('postAccount').textContent = name + '（@' + (creatorInfo.creator_username || '') + '）';
+  // Privacy options come only from creator_info; no default selection.
+  const sel = $('privacy');
+  sel.innerHTML = '';
+  const ph = document.createElement('option');
+  ph.value = ''; ph.textContent = '選択してください'; ph.selected = true;
+  sel.append(ph);
+  (creatorInfo.privacy_level_options || []).forEach(v => {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = PRIVACY_LABELS[v] || v;
+    sel.append(o);
+  });
+  // Interactions disabled in the creator's TikTok settings are greyed out.
+  const map = [['allowComment', 'lblComment', 'comment_disabled'],
+               ['allowDuet', 'lblDuet', 'duet_disabled'],
+               ['allowStitch', 'lblStitch', 'stitch_disabled']];
+  map.forEach(([box, lbl, key]) => {
+    $(box).disabled = !!creatorInfo[key];
+    if (creatorInfo[key]) $(box).checked = false;
+    $(lbl).classList.toggle('disabled', !!creatorInfo[key]);
+  });
+  if (!(creatorInfo.privacy_level_options || []).length) {
+    log('creator_info: 投稿可能な公開範囲が返りませんでした。今は投稿できません。時間をおいて再試行してください');
+  } else {
+    log('creator_info取得OK（公開範囲の選択肢: ' + creatorInfo.privacy_level_options.join(', ') + '）');
+  }
+  gate();
+  return creatorInfo;
+}
+
+// --- step 2: token exchange + connected account ---
+$('exchange').onclick = async () => {
+  busy = true; gate();
+  try {
+    let code = $('code').value.trim();
+    // Accept a pasted callback URL as well as a bare code.
+    try {
+      const u = new URL(code);
+      const c = u.searchParams.get('code'), s = u.searchParams.get('state');
+      if (c) {
+        if (oauthState && s && s !== oauthState) throw new Error('state不一致のため中止しました');
+        code = c;
+      }
+    } catch (e) { if (e.message.includes('state')) throw e; }
+    log('トークンを交換しています…');
+    const {data} = await api('POST', '/v2/oauth/token/', {form: {
+      client_key: $('clientKey').value.trim(),
+      client_secret: $('clientSecret').value,
+      code, grant_type: 'authorization_code', redirect_uri: REDIRECT_URI
+    }});
+    if (!data.access_token) throw new Error('token exchange failed: ' + (data.error_description || data.error || 'unknown'));
+    accessToken = data.access_token;
+    $('code').value = '';
+    const info = await api('GET', '/v2/user/info/?fields=open_id,display_name,avatar_url', {token: accessToken});
+    const user = check(info.data, 'user/info').user || {};
+    $('account').innerHTML = '<span class="ok">接続中: </span>';
+    $('account').append(document.createTextNode(user.display_name || '(名前なし)'));
+    log('接続しました: ' + (user.display_name || ''));
+    await fetchCreatorInfo();
+  } catch (e) {
+    log('エラー: ' + e.message);
+  } finally { busy = false; gate(); }
+};
+
+$('disconnect').onclick = () => {
+  accessToken = null; oauthState = null; creatorInfo = null;
+  $('clientSecret').value = ''; $('code').value = '';
+  $('account').textContent = '未接続';
+  $('postAccount').textContent = '未接続';
+  log('切断し、メモリ上の秘密情報を消去しました');
+  gate();
+};
+
+// --- video selection / preview ---
+$('videoFile').addEventListener('change', () => {
+  const f = $('videoFile').files[0];
+  const prev = $('preview');
+  videoDuration = null;
+  if (!f) { prev.hidden = true; $('fileInfo').innerHTML = '<small>未選択</small>'; gate(); return; }
+  prev.src = URL.createObjectURL(f);
+  prev.hidden = false;
+  prev.onloadedmetadata = () => {
+    videoDuration = prev.duration;
+    $('fileInfo').textContent = f.name + ' / ' + (f.size / 1024 / 1024).toFixed(1) +
+      ' MB / ' + prev.duration.toFixed(1) + ' 秒 / ' + prev.videoWidth + 'x' + prev.videoHeight;
+    gate();
+  };
+  gate();
+});
+$('copyCaption').onclick = async () => {
+  try { await navigator.clipboard.writeText($('caption').value); log('キャプションをコピーしました'); }
+  catch { log('コピーできませんでした。手動で選択してください'); }
+};
+
+// --- step 3: send (approval gate enforced by disabled buttons + recheck) ---
+function sourceInfo(file) {
+  const size = file.size;
+  if (size <= CHUNK) return {source: 'FILE_UPLOAD', video_size: size, chunk_size: size, total_chunk_count: 1};
+  // Final chunk carries the remainder and may exceed chunk_size (TikTok spec).
+  return {source: 'FILE_UPLOAD', video_size: size, chunk_size: CHUNK,
+          total_chunk_count: Math.floor(size / CHUNK)};
+}
+async function uploadChunks(uploadUrl, file, count) {
+  let offset = 0;
+  for (let i = 0; i < count; i++) {
+    const end = i === count - 1 ? file.size : offset + CHUNK;
+    const blob = file.slice(offset, end);
+    const res = await fetch(RELAY + '/upload?url=' + encodeURIComponent(uploadUrl), {method: 'PUT',
+      headers: {'Content-Type': file.type || 'video/mp4',
+                'Content-Range': 'bytes ' + offset + '-' + (end - 1) + '/' + file.size},
+      body: blob});
+    if (![200, 201, 206].includes(res.status)) throw new Error('chunk upload failed: HTTP ' + res.status);
+    offset = end;
+    log('アップロード ' + (i + 1) + '/' + count + ' 完了');
+  }
+}
+async function send(mode) {
+  if (!$('approve').checked) { log('承認ゲート: 未承認のため送信しません'); return; }
+  if (!accessToken) { log('未接続です'); return; }
+  const file = $('videoFile').files[0];
+  if (!file) { log('動画ファイルを選んでください'); return; }
+  busy = true; gate();
+  try {
+    const src = sourceInfo(file);
+    let init;
+    if (mode === 'direct') {
+      // Always re-fetch the latest creator info before posting.
+      await fetchCreatorInfo();
+      const options = (creatorInfo && creatorInfo.privacy_level_options) || [];
+      const privacy = $('privacy').value;
+      if (!privacy) { log('公開範囲が選択されていません'); return; }
+      if (!options.includes(privacy)) {
+        log('選択した公開範囲がcreator_infoの選択肢にありません。今は投稿できません。時間をおいて再試行してください');
+        return;
+      }
+      if (!durationOK()) { log('動画の長さが上限を超えているため投稿できません'); return; }
+      if (!commercialOK()) {
+        log('商業コンテンツの開示がONですが、Your brand / Branded content のどちらも選択されていません');
+        return;
+      }
+      const commercialOn = $('commercialToggle').checked;
+      init = await api('POST', '/v2/post/publish/video/init/', {token: accessToken, relay: true, json: {
+        post_info: {title: $('caption').value.slice(0, 2200), privacy_level: privacy,
+                    disable_comment: !$('allowComment').checked,
+                    disable_duet: !$('allowDuet').checked,
+                    disable_stitch: !$('allowStitch').checked,
+                    brand_organic_toggle: commercialOn && $('brandOrganic').checked,
+                    brand_content_toggle: commercialOn && $('brandContent').checked,
+                    is_aigc: $('aigc').checked, video_cover_timestamp_ms: 1000},
+        source_info: src}});
+    } else {
+      init = await api('POST', '/v2/post/publish/inbox/video/init/',
+                       {token: accessToken, relay: true, json: {source_info: src}});
+    }
+    const data = check(init.data, mode + ' init');
+    if (!data.publish_id || !data.upload_url) throw new Error('init response missing publish_id/upload_url');
+    log(mode + ' init OK。publish_id: ' + data.publish_id);
+    await uploadChunks(data.upload_url, file, src.total_chunk_count);
+    if (mode === 'inbox') log('inbox下書きへ送信しました。TikTokアプリの受信箱で仕上げてください（キャプションはコピーして貼り付け）');
+    else log('Direct Postを送信しました。処理が完了し、プロフィールに表示されるまで数分かかることがあります');
+    for (let i = 0; i < 30; i++) {
+      await new Promise(r => setTimeout(r, 3000));
+      const st = await api('POST', '/v2/post/publish/status/fetch/',
+                           {token: accessToken, relay: true, json: {publish_id: data.publish_id}});
+      const s = check(st.data, 'status/fetch');
+      log('status: ' + s.status + (s.fail_reason ? ' (' + s.fail_reason + ')' : ''));
+      if (['PUBLISH_COMPLETE', 'SEND_TO_USER_INBOX', 'FAILED'].includes(s.status)) break;
+    }
+  } catch (e) {
+    log('エラー: ' + e.message);
+  } finally { busy = false; gate(); }
+}
+$('inbox').onclick = () => send('inbox');
+$('direct').onclick = () => send('direct');
+gate();
+</script>
+</body>
+</html>
