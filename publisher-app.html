@@ -267,16 +267,24 @@ async function fetchCreatorInfo() {
   const name = creatorInfo.creator_nickname || creatorInfo.creator_username || '';
   if (name) $('postAccount').textContent = name + '（@' + (creatorInfo.creator_username || '') + '）';
   // Privacy options come only from creator_info; no default selection.
+  // A selection the user already made is kept across refreshes when it is
+  // still offered; the placeholder never becomes a silent default.
   const sel = $('privacy');
+  const prevPrivacy = sel.value;
   sel.innerHTML = '';
   const ph = document.createElement('option');
-  ph.value = ''; ph.textContent = '選択してください'; ph.selected = true;
+  ph.value = ''; ph.textContent = '選択してください';
   sel.append(ph);
   (creatorInfo.privacy_level_options || []).forEach(v => {
     const o = document.createElement('option');
     o.value = v; o.textContent = PRIVACY_LABELS[v] || v;
     sel.append(o);
   });
+  if (prevPrivacy && (creatorInfo.privacy_level_options || []).includes(prevPrivacy)) {
+    sel.value = prevPrivacy;
+  } else {
+    sel.value = '';
+  }
   // Interactions disabled in the creator's TikTok settings are greyed out.
   const map = [['allowComment', 'lblComment', 'comment_disabled'],
                ['allowDuet', 'lblDuet', 'duet_disabled'],
